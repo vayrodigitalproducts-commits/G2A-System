@@ -1,0 +1,228 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Usuario {
+  id        String   @id @default(cuid())
+  nome      String
+  cargo     String
+  email     String   @unique
+  senhaHash String
+  perfil    String   @default("tecnico") // admin | tecnico | oficina
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  atendimentos AgendaAtendimento[]
+  requisicoes  RequisicaoOficina[]
+}
+
+model Cliente {
+  id            String   @id @default(cuid())
+  razaoSocial   String
+  cnpjCpf       String
+  ie            String?
+  endereco      String
+  bairro        String?
+  cidade        String
+  uf            String
+  cep           String?
+  telefone      String?
+  contratoAtivo Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  atendimentos AgendaAtendimento[]
+  locacoes     Locacao[]
+  recibos      ReciboFatura[]
+  orcamentos   OrcamentoOficina[]
+}
+
+model Equipamento {
+  id          String   @id @default(cuid())
+  descricao   String
+  marca       String
+  numeroSerie String
+  tensao      String?
+  horimetro   String?
+  status      String   @default("disponivel") // disponivel | locado | manutencao
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  locacoes Locacao[]
+}
+
+model AgendaAtendimento {
+  id          String   @id @default(cuid())
+  tecnicoId   String?
+  clienteId   String?
+  clienteNome String?
+  data        String?  // YYYY-MM-DD (null quando a_programar)
+  hora        String?
+  tipoServico String
+  status      String   @default("agendado") // a_programar | agendado | concluido | ferias | feriado
+  prioritario Boolean  @default(false)
+  observacoes String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tecnico Usuario? @relation(fields: [tecnicoId], references: [id], onDelete: SetNull)
+  cliente Cliente? @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+
+  @@index([data])
+  @@index([tecnicoId])
+}
+
+model Locacao {
+  id             String   @id @default(cuid())
+  numeroLocacao  String   @unique
+  clienteId      String
+  equipamentoId  String
+  dataInicio     String   // YYYY-MM-DD
+  dataVencimento String   // YYYY-MM-DD
+  proximaFatura  String   // YYYY-MM-DD
+  valorMensal    Float
+  status         String   @default("ativo") // ativo | a_vencer | vencido | encerrado
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  cliente     Cliente        @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  equipamento Equipamento    @relation(fields: [equipamentoId], references: [id], onDelete: Cascade)
+  recibos     ReciboFatura[]
+
+  @@index([clienteId])
+}
+
+model ReciboFatura {
+  id              String   @id @default(cuid())
+  numeroRecibo    String   @unique
+  locacaoId       String?
+  clienteId       String
+  equipamentoNome String?
+  tipo            String   // fatura | recibo
+  periodoInicio   String   // YYYY-MM-DD
+  periodoFim      String   // YYYY-MM-DD
+  dataEmissao     String   // YYYY-MM-DD
+  dataVencimento  String   // YYYY-MM-DD
+  formaPagamento  String
+  valor           Float
+  observacoes     String?
+  status          String   @default("salvo") // salvo | emitido | pago
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  locacao Locacao? @relation(fields: [locacaoId], references: [id], onDelete: SetNull)
+  cliente Cliente  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  @@index([tipo])
+  @@index([clienteId])
+}
+
+model OrcamentoOficina {
+  id            String   @id @default(cuid())
+  clienteId     String?
+  clienteNome   String?
+  realizadoPor  String?
+  dataOrcamento String   // YYYY-MM-DD
+  equipamento   String
+  marca         String?
+  numeroSerie   String?
+  tensao        String?
+  horimetro     String?
+  observacoes    String?
+  status         String    @default("aberto") // aberto | em_analise | aprovado | concluido
+  excluido       Boolean   @default(false)
+  motivoExclusao String?
+  excluidoEm     DateTime?
+  excluidoPor    String?
+  createdAt      DateTime  @default(now())
+  updatedAt     DateTime @updatedAt
+
+  cliente Cliente?        @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  itens   OrcamentoItem[]
+
+  @@index([clienteId])
+}
+
+model OrcamentoItem {
+  id            String @id @default(cuid())
+  orcamentoId   String
+  descricaoPeca String
+  quantidade    Int    @default(1)
+  estadoItem    String // Substituir | Danificado | Desgastado | Limpeza | Ajuste | Bom Estado
+
+  orcamento OrcamentoOficina @relation(fields: [orcamentoId], references: [id], onDelete: Cascade)
+
+  @@index([orcamentoId])
+}
+
+model RequisicaoOficina {
+  id              String   @id @default(cuid())
+  solicitanteId   String
+  dataSolicitacao String   // YYYY-MM-DD
+  observacoes     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  solicitante Usuario          @relation(fields: [solicitanteId], references: [id], onDelete: Cascade)
+  itens       RequisicaoItem[]
+
+  @@index([solicitanteId])
+}
+
+model RequisicaoItem {
+  id           String  @id @default(cuid())
+  requisicaoId String
+  item         String
+  quantidade   Int     @default(1)
+  dataItem     String  // YYYY-MM-DD
+  comprou      Boolean @default(false)
+
+  requisicao RequisicaoOficina @relation(fields: [requisicaoId], references: [id], onDelete: Cascade)
+
+  @@index([requisicaoId])
+}
+
+model BudgetPlanejamento {
+  id                  String   @id @default(cuid())
+  ano                 Int
+  mes                 Int
+  valorAnualPlanejado Float    @default(24000)
+  limiteMensal        Float    @default(2700)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([ano, mes])
+}
+
+model BudgetCompra {
+  id          String   @id @default(cuid())
+  dataCompra  String   // YYYY-MM-DD
+  descricao   String
+  categoria   String   // Pecas | Insumos | Servicos | EPIs
+  valor       Float
+  observacoes String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([dataCompra])
+}
+
+model EquipamentoOficina {
+  id             String   @id @default(cuid())
+  modelo         String
+  numeroSerie    String
+  clienteNome    String
+  status         String   @default("aguardando_aprovacao") // aguardando_aprovacao | aprovado | em_desmontagem | hidrolimpeza | montagem | testes | liberado
+  faltandoPeca   Boolean  @default(false)
+  pecasFaltando  String?
+  pecasAprovadas String?
+  observacoes    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
